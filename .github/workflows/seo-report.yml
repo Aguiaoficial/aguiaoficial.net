@@ -1,0 +1,66 @@
+name: SEO Report
+
+on:
+  schedule:
+    - cron: '30 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Instalar dependencias
+        run: pip install requests beautifulsoup4
+
+      - name: Gerar relatorio
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          from datetime import datetime, timezone
+
+          base = "https://aguiaoficial.net/"
+          r = requests.get(base, timeout=30)
+          r.raise_for_status()
+          soup = BeautifulSoup(r.text, "html.parser")
+
+          linhas = [
+              "RELATORIO SEO - AGUIAOFICIAL.NET",
+              str(datetime.now(timezone.utc)),
+              f"HTTP: {r.status_code}",
+              f"URL final: {r.url}",
+              f"Tempo: {r.elapsed.total_seconds()}s",
+              f"Title: {soup.title.get_text(strip=True) if soup.title else 'Ausente'}",
+              f"H1: {len(soup.find_all('h1'))}",
+              f"H2: {len(soup.find_all('h2'))}",
+              f"Iframes: {len(soup.find_all('iframe'))}",
+              f"Links: {len(soup.find_all('a'))}",
+              f"Imagens: {len(soup.find_all('img'))}",
+              f"X-Robots-Tag: {r.headers.get('X-Robots-Tag', 'Ausente')}"
+          ]
+
+          for arquivo in ["robots.txt", "sitemap.xml"]:
+              try:
+                  res = requests.get(base + arquivo, timeout=20)
+                  linhas.append(f"{arquivo}: HTTP {res.status_code}")
+              except requests.RequestException:
+                  linhas.append(f"{arquivo}: ERRO")
+
+          relatorio = "\n".join(linhas)
+          print(relatorio)
+
+          with open("relatorio-seo.txt", "w", encoding="utf-8") as f:
+              f.write(relatorio)
+          PY
+
+      - name: Salvar relatorio
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-seo-diario
+          path: relatorio-seo.txt
+          retention-days: 30
