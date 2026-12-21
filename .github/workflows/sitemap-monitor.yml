@@ -1,0 +1,68 @@
+name: Sitemap Monitor
+
+on:
+  schedule:
+    - cron: '35 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sitemap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Instalar dependencias
+        run: pip install requests
+
+      - name: Verificar sitemap
+        run: |
+          python - <<'PY'
+          import requests
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urlparse
+
+          base = "https://aguiaoficial.net"
+          ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+
+          r = requests.get(base + "/robots.txt", timeout=20)
+          print("Robots.txt:", r.status_code)
+
+          r = requests.get(base + "/sitemap.xml", timeout=20)
+          r.raise_for_status()
+
+          root = ET.fromstring(r.content)
+          urls = root.findall("s:url/s:loc", ns)
+
+          if not urls:
+              raise SystemExit("Sitemap vazio ou formato nao suportado")
+
+          print("Total de URLs:", len(urls))
+
+          erros = 0
+
+          for item in urls[:100]:
+              url = item.text.strip()
+
+              if urlparse(url).netloc != "aguiaoficial.net":
+                  print("::warning::URL externa:", url)
+                  continue
+
+              try:
+                  res = requests.get(url, timeout=20)
+                  print(res.status_code, url)
+
+                  if res.status_code != 200:
+                      erros += 1
+
+              except requests.RequestException:
+                  erros += 1
+                  print("ERRO:", url)
+
+          print("Total de erros:", erros)
+
+          if erros:
+              raise SystemExit(1)
+          PY
