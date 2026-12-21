@@ -1,0 +1,63 @@
+name: SEO Monitor
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Instalar dependencias
+        run: pip install requests beautifulsoup4
+
+      - name: Analisar SEO
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://aguiaoficial.net/"
+          r = requests.get(url, timeout=30)
+          r.raise_for_status()
+          soup = BeautifulSoup(r.text, "html.parser")
+
+          print("HTTP:", r.status_code)
+          print("URL final:", r.url)
+          print("TITLE:", soup.title.get_text(strip=True) if soup.title else "AUSENTE")
+
+          for tag in ["description", "robots", "viewport"]:
+              meta = soup.find("meta", attrs={"name": tag})
+              print(tag, ":", meta.get("content", "") if meta else "AUSENTE")
+
+          canonical = soup.find("link", rel="canonical")
+          print("Canonical:", canonical.get("href") if canonical else "AUSENTE")
+
+          for tag in ["h1", "h2", "h3"]:
+              print(tag.upper(), [x.get_text(strip=True) for x in soup.find_all(tag)])
+
+          print("Iframes:", len(soup.find_all("iframe")))
+
+          robots = soup.find("meta", attrs={"name": "robots"})
+          directives = " ".join([
+              robots.get("content", "") if robots else "",
+              r.headers.get("X-Robots-Tag", "")
+          ]).lower()
+
+          if "noindex" in directives:
+              raise SystemExit("ALERTA: NOINDEX encontrado")
+
+          if not canonical:
+              print("::warning::Canonical ausente")
+
+          if not soup.find("h1"):
+              print("::warning::H1 ausente")
+
+          print("Auditoria concluida.")
+          PY
