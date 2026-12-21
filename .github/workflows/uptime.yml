@@ -1,0 +1,25 @@
+name: Uptime Monitor
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Verificar disponibilidade
+        run: |
+          curl --fail --location \
+            --retry 2 \
+            --max-time 30 \
+            --silent --show-error \
+            --output /dev/null \
+            --write-out "HTTP: %{http_code}\nTempo: %{time_total}s\n" \
+            https://aguiaoficial.net/
