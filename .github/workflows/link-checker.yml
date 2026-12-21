@@ -1,0 +1,55 @@
+name: Link Checker
+
+on:
+  schedule:
+    - cron: '20 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Instalar dependencias
+        run: pip install requests beautifulsoup4
+
+      - name: Verificar links internos
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          from urllib.parse import urljoin, urlparse
+
+          base = "https://aguiaoficial.net/"
+          r = requests.get(base, timeout=20)
+          r.raise_for_status()
+          soup = BeautifulSoup(r.text, "html.parser")
+          links = set()
+
+          for a in soup.find_all("a", href=True):
+              url = urljoin(base, a["href"]).split("#")[0]
+              if urlparse(url).netloc == "aguiaoficial.net":
+                  links.add(url)
+
+          erros = 0
+
+          for url in sorted(links)[:100]:
+              try:
+                  r = requests.get(url, timeout=15)
+                  print(r.status_code, url)
+                  if r.status_code >= 400:
+                      erros += 1
+              except requests.RequestException:
+                  erros += 1
+                  print("ERRO:", url)
+
+          print("Links encontrados:", len(links))
+          print("Erros:", erros)
+
+          if erros:
+              raise SystemExit(1)
+          PY
